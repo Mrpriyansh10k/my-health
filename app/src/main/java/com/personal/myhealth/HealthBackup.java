@@ -15,7 +15,7 @@ final class HealthBackup {
             if(k.startsWith("rest_"))return "boolean";
             return "string";
         }
-        if(k.matches("on[0-4]")||k.equals("dark"))return "boolean";
+        if(k.matches("on[0-4]")||k.equals("dark")||k.matches("dash_(coach|weight|recovery|reminders)"))return "boolean";
         if(k.matches("time[0-3]")||Arrays.asList("age","waterGoal","calGoal","proGoal","wake","bed","interval","sleepGoal").contains(k))return "int";
         if(Arrays.asList("weight","target","height").contains(k))return "float";
         if(Arrays.asList("mode","notes").contains(k))return "string";
