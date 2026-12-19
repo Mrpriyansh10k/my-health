@@ -28,11 +28,47 @@ public class MainActivity extends Activity {
     int analyticsDays=7,analyticsMetric=0,checkinDay=0;
     String reviewExportStart=""; int reviewExportDays=7;
     String correctionDate="";
-    void applyPrivacy(){if(p.getBoolean("private_screen",false))getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);}
+    boolean unlocked=false,authPending=false,documentPending=false;
+    int authPurpose=0,pendingRequest=0,pendingResult=0; Intent pendingData;
+    CancellationSignal lockCancellation;
+    boolean lockEnabled(){return getSharedPreferences("device_privacy",MODE_PRIVATE).getBoolean("enabled",false);}
+    void applyPrivacy(){if(lockEnabled()||p.getBoolean("private_screen",false))getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);}
     int appTextSize(int base){return base+Math.max(0,Math.min(2,number("font_level",0)))*2;}
     @Override public void onCreate(Bundle b){setTheme(ReminderReceiver.prefs(this).getBoolean("dark",false)?R.style.AppThemeDark:R.style.AppTheme);super.onCreate(b);p=ReminderReceiver.prefs(this);applyPrivacy();ReminderReceiver.channel(this);ReminderReceiver.all(this);if(b!=null){analyticsDays=b.getInt("analyticsDays",7);analyticsMetric=b.getInt("analyticsMetric",0);checkinDay=b.getInt("checkinDay",0);reviewExportStart=b.getString("reviewExportStart","");reviewExportDays=b.getInt("reviewExportDays",7);}show(b==null?"Home":b.getString("page","Home"));}
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("page",page);b.putInt("analyticsDays",analyticsDays);b.putInt("analyticsMetric",analyticsMetric);b.putInt("checkinDay",checkinDay);b.putString("reviewExportStart",reviewExportStart);b.putInt("reviewExportDays",reviewExportDays);}
-    @Override protected void onResume(){super.onResume();if(p!=null){ReminderReceiver.all(this);if("Reminders".equals(page)||"Home".equals(page)||"Progress".equals(page)||"Daily plan".equals(page)||"Timeline".equals(page))show(page);}}
+    @Override protected void onResume(){super.onResume();if(p!=null){ReminderReceiver.all(this);if(lockEnabled()&&!unlocked){showLocked();return;}if("Reminders".equals(page)||"Home".equals(page)||"Progress".equals(page)||"Daily plan".equals(page)||"Timeline".equals(page))show(page);}}
+    void showLocked(){
+        if(isFinishing()||isDestroyed())return;
+        applyPrivacy();boolean night=p.getBoolean("dark",false);
+        LinearLayout gate=column();gate.setGravity(Gravity.CENTER);gate.setPadding(dp(24),dp(24),dp(24),dp(24));
+        gate.setBackgroundColor(night?0xff111916:0xfff5f7f5);
+        TextView title=text("My Health is locked",26,night?0xffedf5ef:0xff162920,true);title.setGravity(Gravity.CENTER);gate.addView(title);
+        TextView note=text("Unlock with your Android screen lock or supported fingerprint.",16,night?0xffb7c9be:0xff52665a,false);note.setGravity(Gravity.CENTER);note.setPadding(0,dp(12),0,dp(16));gate.addView(note);
+        Button open=new Button(this);open.setAllCaps(false);open.setText("Unlock My Health");open.setMinHeight(dp(48));gate.addView(open,new LinearLayout.LayoutParams(-1,-2));open.setOnClickListener(v->authenticate(0));
+        Button close=new Button(this);close.setAllCaps(false);close.setText("Close app");gate.addView(close,new LinearLayout.LayoutParams(-1,-2));close.setOnClickListener(v->finish());
+        setContentView(gate);
+    }
+    void authenticate(int purpose){if(authPending||isFinishing()||isDestroyed())return;authPurpose=purpose;authPending=true;DeviceLock.request(this);}
+    void authFinished(boolean ok,String message){
+        if(!authPending||isFinishing()||isDestroyed())return;authPending=false;lockCancellation=null;
+        if(!ok){if(!message.isEmpty())toast(message);if(lockEnabled()&&!unlocked)showLocked();return;}
+        if(authPurpose==1||authPurpose==2){boolean enable=authPurpose==1;if(!getSharedPreferences("device_privacy",MODE_PRIVATE).edit().putBoolean("enabled",enable).commit()){toast("Could not save app lock setting");return;}unlocked=enable;applyPrivacy();show("Profile");toast(enable?"App lock enabled":"App lock disabled");return;}
+        unlocked=true;show(page);
+        if(pendingData!=null){Intent data=pendingData;int request=pendingRequest,result=pendingResult;pendingData=null;handleDocumentResult(request,result,data);}
+    }
+    @Override public void startActivityForResult(Intent intent,int requestCode){
+        boolean document=lockEnabled()&&requestCode!=DeviceLock.REQUEST;
+        if(document)documentPending=true;
+        try{super.startActivityForResult(intent,requestCode);}catch(RuntimeException e){if(document)documentPending=false;throw e;}
+    }
+    @Override protected void onStop(){
+        super.onStop();if(!lockEnabled()||authPending||isChangingConfigurations()||isFinishing())return;
+        unlocked=false;
+        if(documentPending){showLocked();return;}
+        // Close forms/dialogs rather than leave their sensitive content visible on return.
+        finish();
+    }
+    @Override protected void onDestroy(){if(lockCancellation!=null){lockCancellation.cancel();lockCancellation=null;}super.onDestroy();}
     int dp(float n){return (int)(getResources().getDisplayMetrics().density*n+.5f);}
     String day(int offset){Calendar c=Calendar.getInstance();c.add(Calendar.DAY_OF_YEAR,offset);return new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(c.getTime());}
     String today(){return day(0);}
@@ -52,7 +88,7 @@ public class MainActivity extends Activity {
     EditText input(LinearLayout l,String name,String value,int type){label(l,name);EditText e=new EditText(this);e.setTextColor(ink);e.setHintTextColor(muted);e.setTextSize(appTextSize(16));e.setInputType(type);e.setText(value);l.addView(e,new LinearLayout.LayoutParams(-1,-2));return e;}
     Spinner spin(LinearLayout l,String label,String[] options,int pos){label(l,label);Spinner s=new Spinner(this);ArrayAdapter<String> a=new ArrayAdapter<String>(this,android.R.layout.simple_spinner_item,options){@Override public View getView(int i,View v,android.view.ViewGroup g){View w=super.getView(i,v,g);((TextView)w).setTextColor(ink);return w;}};a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);s.setAdapter(a);s.setSelection(pos);l.addView(s);return s;}
     double value(EditText e,double min,double max){double n=Double.parseDouble(e.getText().toString().trim());if(!Double.isFinite(n)||n<min||n>max)throw new IllegalArgumentException();return n;}
-    void show(String next){page=next;dark=p.getBoolean("dark",false);bg=Color.parseColor(dark?"#111916":"#F5F7F5");card=Color.parseColor(dark?"#1D2923":"#FFFFFF");ink=Color.parseColor(dark?"#EDF5EF":"#162920");muted=Color.parseColor(dark?"#B7C9BE":"#52665A");accent=Color.parseColor(dark?"#337357":"#276348");
+    void show(String next){page=next;if(lockEnabled()&&!unlocked){showLocked();return;}dark=p.getBoolean("dark",false);bg=Color.parseColor(dark?"#111916":"#F5F7F5");card=Color.parseColor(dark?"#1D2923":"#FFFFFF");ink=Color.parseColor(dark?"#EDF5EF":"#162920");muted=Color.parseColor(dark?"#B7C9BE":"#52665A");accent=Color.parseColor(dark?"#337357":"#276348");
         root=column();root.setBackgroundColor(bg);root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets x;if(Build.VERSION.SDK_INT>=30){x=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(x.left,x.top,x.right,x.bottom);}else{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());}return i;});
         getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         LinearLayout header=column();header.setPadding(dp(20),dp(10),dp(20),dp(12));header.addView(text("MY HEALTH",12,muted,true));TextView title=text(screenTitle(page),30,ink,true);if(Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);header.addView(title);root.addView(header);
@@ -95,7 +131,7 @@ public class MainActivity extends Activity {
     GradientDrawable surface(int color,int r){GradientDrawable g=shape(color,r);g.setStroke(dp(1),dark?0xff344339:0xffe2e9e3);return g;}
     android.graphics.drawable.RippleDrawable ripple(int color,int radius){return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(dark?0x28ffffff:0x22000000),shape(color,radius),null);}
     View navIcon(int kind,int color){return new View(this){final Paint pnt=new Paint(Paint.ANTI_ALIAS_FLAG);@Override protected void onDraw(Canvas c){super.onDraw(c);c.save();c.scale(getWidth()/24f,getHeight()/24f);pnt.setColor(color);pnt.setStyle(Paint.Style.STROKE);pnt.setStrokeWidth(1.8f);pnt.setStrokeCap(Paint.Cap.ROUND);pnt.setStrokeJoin(Paint.Join.ROUND);android.graphics.Path path=new android.graphics.Path();switch(kind){case 0:path.moveTo(3,11);path.lineTo(12,3);path.lineTo(21,11);path.moveTo(5,10);path.lineTo(5,21);path.lineTo(10,21);path.lineTo(10,15);path.lineTo(14,15);path.lineTo(14,21);path.lineTo(19,21);path.lineTo(19,10);c.drawPath(path,pnt);break;case 1:c.drawCircle(12,12,9,pnt);c.drawLine(8,12,16,12,pnt);c.drawLine(12,8,12,16,pnt);break;case 2:c.drawRoundRect(4,5,20,21,3,3,pnt);c.drawLine(4,10,20,10,pnt);c.drawLine(8,3,8,7,pnt);c.drawLine(16,3,16,7,pnt);c.drawLine(8,15,11,18,pnt);c.drawLine(11,18,16,13,pnt);break;case 3:c.drawLine(4,20,20,20,pnt);c.drawLine(6,17,6,12,pnt);c.drawLine(12,17,12,8,pnt);c.drawLine(18,17,18,4,pnt);break;default:c.drawCircle(12,7,4,pnt);c.drawArc(4,13,20,25,180,180,false,pnt);break;}c.restore();}};}
-    @Override public void onBackPressed(){if(!page.equals(navPage()))show(navPage());else if(!page.equals("Home"))show("Home");else super.onBackPressed();}
+    @Override public void onBackPressed(){if(lockEnabled()&&!unlocked){finish();return;}if(!page.equals(navPage()))show(navPage());else if(!page.equals("Home"))show("Home");else super.onBackPressed();}
     void addWater(int amount){String k="water_"+today();int sum=number(k,0)+amount;if(sum>30000){toast("Check the amount entered");return;}p.edit().putInt(k,sum).apply();toast("Water saved");show(page);}
     void track(){if(page.equals("Water")){LinearLayout l=panel();headline(l,"Water");line(l,number("water_"+today(),0)+" ml today");for(int n:new int[]{100,250,500})button(l,"+ "+n+" ml",()->addWater(n));EditText custom=input(l,"Custom ml","",2);button(l,"Add custom amount",()->{try{addWater((int)value(custom,1,2000));}catch(Exception e){toast("Enter 1–2000 ml");}});button(l,"Correct today's total",()->{try{int n=(int)value(custom,0,30000);p.edit().putInt("water_"+today(),n).apply();show(page);}catch(Exception e){toast("Enter valid total in custom field");}});
         }else if(page.equals("Food")){new NutritionScreen(this).food();
@@ -138,7 +174,14 @@ public class MainActivity extends Activity {
         label(l,"Restore never overwrites existing dates or settings. An existing day is skipped as a whole; it does not merge individual meals. Keep your signing key backup separately.");
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
-        super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;
+        super.onActivityResult(request,result,data);
+        if(request==DeviceLock.REQUEST){authFinished(result==RESULT_OK,result==RESULT_OK?"":"Authentication canceled");return;}
+        documentPending=false;
+        if(lockEnabled()&&!unlocked){if(result==RESULT_OK&&data!=null){pendingRequest=request;pendingResult=result;pendingData=data;}showLocked();return;}
+        handleDocumentResult(request,result,data);
+    }
+    void handleDocumentResult(int request,int result,Intent data){
+        if(result!=RESULT_OK||data==null||data.getData()==null)return;
         if(request==HealthPdf.EXPORT){new HealthPdf(this).write(data.getData(),reviewExportStart,reviewExportDays);return;}
         if(request==PrivacyScreen.EXPORT||request==PrivacyScreen.IMPORT){new PrivacyScreen(this).result(request,data.getData());return;}
         if(request==EXPORT_REVIEW){try{byte[] bytes=new AnalyticsScreen(this).csv().getBytes(StandardCharsets.UTF_8);try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){if(out==null)throw new IOException();out.write(bytes);}toast("CSV saved");}catch(Exception e){toast("CSV export failed; records unchanged");}return;}

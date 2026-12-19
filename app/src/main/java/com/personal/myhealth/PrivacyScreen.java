@@ -14,6 +14,9 @@ final class PrivacyScreen {
     final MainActivity a;
     PrivacyScreen(MainActivity a){this.a=a;}
     void panel(){LinearLayout l=a.panel();a.headline(l,"Privacy & protected backup");
+        a.button(l,a.lockEnabled()?"Disable app lock":"Enable app lock",()->a.authenticate(a.lockEnabled()?2:1));
+        if(a.lockEnabled())a.button(l,"Lock now",()->{a.unlocked=false;a.recreate();});
+        a.label(l,"Uses your existing Android device credential or supported fingerprint. When you leave the app, open it again and unlock. Unsaved forms may close. File picker results require unlocking on return. Keep your Android screen lock configured. This is access control, not encryption of live records or notification previews.");
         Switch secure=new Switch(a);secure.setText("Block screenshots and screen sharing");secure.setTextColor(a.ink);secure.setChecked(a.p.getBoolean("private_screen",false));l.addView(secure);secure.setOnCheckedChangeListener((v,b)->{a.p.edit().putBoolean("private_screen",b).apply();a.applyPrivacy();});
         a.label(l,"Screen protection is optional; it does not encrypt the live app database or hide system notifications.");
         a.button(l,"Create encrypted backup",()->pick(EXPORT));a.button(l,"Restore encrypted backup",()->pick(IMPORT));
