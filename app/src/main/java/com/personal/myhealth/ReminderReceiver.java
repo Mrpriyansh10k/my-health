@@ -3,48 +3,61 @@ package com.personal.myhealth;
 import android.app.*;
 import android.content.*;
 import android.os.Build;
-import java.util.Calendar;
+import org.json.*;
+import java.util.*;
+import java.text.SimpleDateFormat;
 
 public class ReminderReceiver extends BroadcastReceiver {
-    static final String CHANNEL = "routine";
-    static final String[] TITLES = {"Breakfast", "Lunch", "Evening snack", "Dinner", "Water"};
-    static final int[] DEFAULTS = {480, 780, 960, 1260};
-    static android.content.SharedPreferences prefs(Context c) { return c.getSharedPreferences("health", Context.MODE_PRIVATE); }
-    static void channel(Context c) {
-        c.getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL, "Health reminders", NotificationManager.IMPORTANCE_DEFAULT));
+    static final String CHANNEL="routine", ALARM="com.personal.myhealth.ALARM", SNOOZE="com.personal.myhealth.SNOOZE", ACTION="com.personal.myhealth.REMINDER_ACTION";
+    static final String[] TITLES={"Breakfast","Lunch","Evening snack","Dinner","Water","Workout","Bedtime"};
+    static final String[] MEALS={"Breakfast","Lunch","Snack","Dinner"};
+    static final int[] DEFAULTS={480,780,960,1260};
+    static final int COUNT=TITLES.length;
+    static SharedPreferences prefs(Context c){return c.getSharedPreferences("health",Context.MODE_PRIVATE);}
+    static String day(long t){return new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date(t));}
+    static String today(){return day(System.currentTimeMillis());}
+    static int minute(Calendar c){return c.get(Calendar.HOUR_OF_DAY)*60+c.get(Calendar.MINUTE);}
+    static int due(SharedPreferences p,int id){return id<4?p.getInt("time"+id,DEFAULTS[id]):id==5?p.getInt("time5",1140):p.getInt("bed",0);}
+    static String statusKey(int id,String d){return "plan_"+id+"_"+d;}
+    static String status(SharedPreferences p,int id,String d){return p.getString(statusKey(id,d),"");}
+    static boolean enabled(SharedPreferences p,int id){return p.getBoolean("on"+id,false);}
+    static boolean logged(SharedPreferences p,int id,String d){
+        try{if(id<4){JSONArray a=new JSONArray(p.getString("food_"+d,"[]"));for(int i=0;i<a.length();i++){JSONObject o=a.optJSONObject(i);if(o!=null&&MEALS[id].equals(o.optString("meal")))return true;}}
+        else if(id==4)return PlanRules.waterReached(p.getInt("water_"+d,0),p.getInt("waterGoal",2000));
+        else if(id==5)return p.getBoolean("rest_"+d,false)||new JSONArray(p.getString("workout_"+d,"[]")).length()>0;
+        }catch(JSONException ignored){}return false;
     }
-    static PendingIntent pending(Context c, int id) {
-        return PendingIntent.getBroadcast(c,id,new Intent(c,ReminderReceiver.class).setAction("com.personal.myhealth.ALARM").putExtra("id",id),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+    static boolean suppressed(SharedPreferences p,int id,String d){return PlanRules.suppress(p.getBoolean("adaptive",false),logged(p,id,d),id==4?"":status(p,id,d));}
+    static void channel(Context c){c.getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL,"Health reminders",NotificationManager.IMPORTANCE_DEFAULT));}
+    static PendingIntent pending(Context c,int id){return PendingIntent.getBroadcast(c,id,new Intent(c,ReminderReceiver.class).setAction(ALARM).putExtra("id",id),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
+    static PendingIntent snoozeIntent(Context c,int id){return PendingIntent.getBroadcast(c,200+id,new Intent(c,ReminderReceiver.class).setAction(SNOOZE).putExtra("id",id),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
+    static Calendar at(int m){Calendar t=Calendar.getInstance();t.set(Calendar.HOUR_OF_DAY,m/60);t.set(Calendar.MINUTE,m%60);t.set(Calendar.SECOND,0);t.set(Calendar.MILLISECOND,0);return t;}
+    static boolean awake(int m,int start,int end){return PlanRules.awake(m,start,end);}
+    static long next(Context c,int id){SharedPreferences p=prefs(c);long now=System.currentTimeMillis();
+        if(id!=4){Calendar t=at(due(p,id));if(t.getTimeInMillis()<=now||suppressed(p,id,today()))t.add(Calendar.DAY_OF_YEAR,1);return t.getTimeInMillis();}
+        int start=p.getInt("wake",480),end=p.getInt("bed",0),interval=Math.max(15,p.getInt("interval",120));Calendar t=Calendar.getInstance();t.set(Calendar.SECOND,0);t.set(Calendar.MILLISECOND,0);t.add(Calendar.MINUTE,1);
+        for(int i=0;i<2881;i++,t.add(Calendar.MINUTE,1)){int m=minute(t);if(awake(m,start,end)&&((m-start+1440)%1440)%interval==0&&!suppressed(p,id,day(t.getTimeInMillis())))return t.getTimeInMillis();}return now+3600000;
     }
-    static Calendar at(int minute) {
-        Calendar t=Calendar.getInstance(); t.set(Calendar.HOUR_OF_DAY,minute/60); t.set(Calendar.MINUTE,minute%60); t.set(Calendar.SECOND,0); t.set(Calendar.MILLISECOND,0); return t;
+    static void alarm(Context c,long when,PendingIntent pi){AlarmManager a=c.getSystemService(AlarmManager.class);try{if(Build.VERSION.SDK_INT<31||a.canScheduleExactAlarms())a.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,when,pi);else a.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,when,pi);}catch(SecurityException e){a.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,when,pi);}}
+    static void clearSnooze(Context c,int id){c.getSystemService(AlarmManager.class).cancel(snoozeIntent(c,id));prefs(c).edit().remove("snooze_"+id).apply();}
+    static void schedule(Context c,int id){SharedPreferences p=prefs(c);PendingIntent pi=pending(c,id);c.getSystemService(AlarmManager.class).cancel(pi);
+        if(id!=99&&!enabled(p,id)){p.edit().remove("notice_"+id).apply();clearSnooze(c,id);c.getSystemService(NotificationManager.class).cancel(id);return;}
+        alarm(c,id==99?System.currentTimeMillis()+60000:next(c,id),pi);
+        if(id!=99){long now=System.currentTimeMillis(),s=p.getLong("snooze_"+id,0);if(s>0){if(PlanRules.validSnooze(now,s)&&day(s).equals(today())&&!suppressed(p,id,today()))alarm(c,s,snoozeIntent(c,id));else if(s<now-60000||s>now+15*60000L||!day(s).equals(today())||suppressed(p,id,today()))clearSnooze(c,id);}}
     }
-    static boolean awake(int minute,int start,int end) { return start<end ? minute>=start && minute<end : minute>=start || minute<end; }
-    static long next(Context c,int id) {
-        android.content.SharedPreferences p=prefs(c); long now=System.currentTimeMillis();
-        if(id<4) { Calendar t=at(p.getInt("time"+id,DEFAULTS[id])); if(t.getTimeInMillis()<=now)t.add(Calendar.DAY_OF_YEAR,1); return t.getTimeInMillis(); }
-        int start=p.getInt("wake",480), end=p.getInt("bed",0), interval=p.getInt("interval",120);
-        Calendar t=Calendar.getInstance(); t.set(Calendar.SECOND,0); t.set(Calendar.MILLISECOND,0); t.add(Calendar.MINUTE,1);
-        for(int i=0;i<2881;i++,t.add(Calendar.MINUTE,1)) { int m=t.get(Calendar.HOUR_OF_DAY)*60+t.get(Calendar.MINUTE); if(awake(m,start,end) && ((m-start+1440)%1440)%interval==0) return t.getTimeInMillis(); }
-        return now+3600000;
-    }
-    static void schedule(Context c,int id) {
-        AlarmManager a=c.getSystemService(AlarmManager.class); PendingIntent pi=pending(c,id); a.cancel(pi);
-        if(id!=99 && !prefs(c).getBoolean("on"+id,false)) return;
-        long when=id==99?System.currentTimeMillis()+60000:next(c,id);
-        try { if(Build.VERSION.SDK_INT<31 || a.canScheduleExactAlarms()) a.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,when,pi); else a.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,when,pi); }
-        catch(SecurityException e){a.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,when,pi);}
-    }
-    static void all(Context c){for(int i=0;i<5;i++)schedule(c,i);}
-    @Override public void onReceive(Context c,Intent intent){
-        if(!"com.personal.myhealth.ALARM".equals(intent.getAction())){all(c);return;}
-        int id=intent.getIntExtra("id",-1); if(id!=99 && (id<0||id>4))return;
-        if(id!=99){if(!prefs(c).getBoolean("on"+id,false))return;schedule(c,id);}
-        if(id==4){Calendar n=Calendar.getInstance(); if(!awake(n.get(Calendar.HOUR_OF_DAY)*60+n.get(Calendar.MINUTE),prefs(c).getInt("wake",480),prefs(c).getInt("bed",0)))return;}
-        channel(c); if(Build.VERSION.SDK_INT>=33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
-        String title=id==99?"My Health test":TITLES[id];
+    static void all(Context c){for(int i=0;i<COUNT;i++)schedule(c,i);}
+    static void mark(Context c,int id,String state){if(id<0||id>=COUNT)return;SharedPreferences p=prefs(c);p.edit().remove("notice_"+id).apply();if(id!=4){if(state.isEmpty())p.edit().remove(statusKey(id,today())).apply();else p.edit().putString(statusKey(id,today()),state).apply();}clearSnooze(c,id);c.getSystemService(NotificationManager.class).cancel(id);schedule(c,id);}
+    static PendingIntent action(Context c,int id,String op,long token){Intent i=new Intent(c,ReminderReceiver.class).setAction(ACTION).setData(android.net.Uri.parse("myhealth://reminder/"+id+"/"+token+"/"+op)).putExtra("id",id).putExtra("op",op).putExtra("token",token);return PendingIntent.getBroadcast(c,300+id,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
+    @Override public void onReceive(Context c,Intent intent){String kind=intent.getAction();SharedPreferences p=prefs(c);int id=intent.getIntExtra("id",-1);
+        if(ACTION.equals(kind)){if(id<0||id>=COUNT||!enabled(p,id))return;long token=intent.getLongExtra("token",0);if(token!=p.getLong("notice_"+id,-1)||!day(token).equals(today()))return;String op=intent.getStringExtra("op");p.edit().remove("notice_"+id).apply();if("snooze".equals(op)){long s=System.currentTimeMillis()+10*60000L;if(day(s).equals(today())&&(id!=4||awake(minuteCalendar(s),p.getInt("wake",480),p.getInt("bed",0)))){p.edit().putLong("snooze_"+id,s).apply();alarm(c,s,snoozeIntent(c,id));}c.getSystemService(NotificationManager.class).cancel(id);}else if("done".equals(op)||"skip".equals(op))mark(c,id,op);return;}
+        if(!ALARM.equals(kind)&&!SNOOZE.equals(kind)){all(c);return;}
+        if(id!=99&&(id<0||id>=COUNT))return;
+        if(id!=99){if(!enabled(p,id))return;if(SNOOZE.equals(kind)){long s=p.getLong("snooze_"+id,0);if(s==0||s>System.currentTimeMillis()+1000)return;clearSnooze(c,id);if(System.currentTimeMillis()-s>30*60000L||!day(s).equals(today()))return;}else{clearSnooze(c,id);schedule(c,id);}if(suppressed(p,id,today()))return;if(id==4&&!awake(minute(Calendar.getInstance()),p.getInt("wake",480),p.getInt("bed",0)))return;}
+        channel(c);if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
         PendingIntent open=PendingIntent.getActivity(c,0,new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification n=new Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(id==99?"Reminder system test":id==4?"Water break, according to your goal.":"Time to check your meal plan.").setContentIntent(open).setAutoCancel(true).build();
-        c.getSystemService(NotificationManager.class).notify(id,n);
+        Notification.Builder b=new Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(id==99?"My Health test":TITLES[id]).setContentText(id==99?"Reminder system test":id==4?"Drink according to thirst and your usual plan.":id==5?"Review your activity plan.":id==6?"Time to wind down.":"Time to check your meal plan.").setContentIntent(open).setAutoCancel(true);
+        if(id!=99){long token=System.currentTimeMillis();p.edit().putLong("notice_"+id,token).apply();b.addAction(new Notification.Action.Builder(null,"Snooze 10m",action(c,id,"snooze",token)).build()).addAction(new Notification.Action.Builder(null,"Done",action(c,id,"done",token)).build()).addAction(new Notification.Action.Builder(null,"Skip",action(c,id,"skip",token)).build());}
+        c.getSystemService(NotificationManager.class).notify(id,b.build());
     }
+    static int minuteCalendar(long t){Calendar c=Calendar.getInstance();c.setTimeInMillis(t);return minute(c);}
 }

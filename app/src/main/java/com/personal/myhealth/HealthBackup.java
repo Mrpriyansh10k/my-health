@@ -15,9 +15,10 @@ final class HealthBackup {
             if(k.startsWith("rest_"))return "boolean";
             return "string";
         }
-        if(k.matches("on[0-4]")||k.equals("dark")||k.matches("dash_(coach|weight|recovery|reminders)"))return "boolean";
-        if(k.matches("time[0-3]")||Arrays.asList("age","waterGoal","calGoal","proGoal","wake","bed","interval","sleepGoal","nut_sex","nut_activity","nut_budget").contains(k))return "int";
+        if(k.matches("on[0-6]")||k.equals("adaptive")||k.equals("dark")||k.matches("dash_(coach|weight|recovery|reminders)"))return "boolean";
+        if(k.matches("time[0-35]")||Arrays.asList("age","waterGoal","calGoal","proGoal","wake","bed","interval","sleepGoal","nut_sex","nut_activity","nut_budget").contains(k))return "int";
         if(Arrays.asList("weight","target","height").contains(k))return "float";
+        if(k.matches("plan_[0-6]_\\d{4}-\\d{2}-\\d{2}"))return "string";
         if(Arrays.asList("mode","notes","nut_favorites","nut_inventory").contains(k))return "string";
         return "";
     }
@@ -39,7 +40,7 @@ final class HealthBackup {
             switch(type){
                 case "boolean":if(!(v instanceof Boolean))throw new JSONException("Invalid boolean");break;
                 case "int":{if(!(v instanceof Number))throw new JSONException("Invalid integer");double x=((Number)v).doubleValue();int lo=0,hi=30000;
-                    if(k.matches("time[0-3]")||k.equals("wake")||k.equals("bed"))hi=1439;
+                    if(k.matches("time[0-35]")||k.equals("wake")||k.equals("bed"))hi=1439;
                     else if(k.equals("interval")){lo=15;hi=720;}
                     else if(k.equals("waterGoal")){lo=1;hi=10000;}
                     else if(k.equals("age")){lo=18;hi=120;}
@@ -52,6 +53,7 @@ final class HealthBackup {
                     if(k.startsWith("sleep_")){JSONObject o=new JSONObject(s);int m=o.getInt("minutes"),a=o.getInt("start"),b=o.getInt("end");if(m<1||m>1439||a<0||a>1439||b<0||b>1439||m!=(b-a+1440)%1440)throw new JSONException("Invalid sleep values");}
                     if(k.equals("nut_inventory")){JSONArray a=new JSONArray(s);if(a.length()>NutritionEngine.FOODS.length)throw new JSONException("Invalid inventory");Set<String> allowed=new HashSet<>();for(NutritionEngine.Food f:NutritionEngine.FOODS)allowed.add(f.name);for(int i=0;i<a.length();i++)if(!allowed.contains(a.getString(i)))throw new JSONException("Unknown food");}
                     if(k.equals("nut_favorites")){JSONArray a=new JSONArray(s);if(a.length()>100)throw new JSONException("Too many favorites");for(int i=0;i<a.length();i++){JSONObject f=a.getJSONObject(i);String name=f.getString("name"),unit=f.getString("unit");if(name.isEmpty()||name.length()>100||unit.isEmpty()||unit.length()>100)throw new JSONException("Invalid favorite");for(int j=0;j<5;j++){String key=NutritionEngine.KEYS[j];if(j<2||f.has(key))if(!NutritionEngine.valid(f.getDouble(key),j==0?2000:j==1?150:500))throw new JSONException("Invalid favorite nutrients");}}}
+                    if(k.startsWith("plan_")&&!Arrays.asList("done","skip").contains(s))throw new JSONException("Invalid reminder status");
                     if(k.equals("mode")&&!Arrays.asList("Weight Gain","Weight Loss","Maintenance").contains(s))throw new JSONException("Invalid mode");break;}
                 default:throw new JSONException("Unsupported type");
             }out.put(k,v);
