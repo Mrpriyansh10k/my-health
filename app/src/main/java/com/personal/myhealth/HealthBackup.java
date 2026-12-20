@@ -9,16 +9,18 @@ final class HealthBackup {
     static final String FORMAT="myhealth-backup-v1";
     static final int LIMIT=4*1024*1024;
     static String kind(String k) {
+        if(k.matches("mass_priority_[0-9]")||k.matches("mass_days_[0-9]")||k.equals("mass_water_preset")||MassRules.validDateKey(k,"mass_quality_")||k.matches("mass_notice_[0-9]_(posted|done|skip|snooze)_\\d{4}-\\d{2}-\\d{2}"))return "int";
+        if(k.matches("mass_title_[89]")||k.equals("mass_templates")||k.equals("mass_goal_start")||k.matches("habit_[0-4]_\\d{4}-\\d{2}-\\d{2}"))return "string";
         if(k.matches("(water|weight|food|workout|sleep|rest|journal)_\\d{4}-\\d{2}-\\d{2}")) {
             if(k.startsWith("water_"))return "int";
             if(k.startsWith("weight_"))return "float";
             if(k.startsWith("rest_"))return "boolean";
             return "string";
         }
-        if(k.matches("on[0-7]")||k.equals("adaptive")||k.equals("simple_home")||k.equals("connected_home")||k.equals("simple_hinglish")||k.equals("dark")||k.equals("private_screen")||k.matches("dash_(coach|weight|recovery|reminders)"))return "boolean";
-        if(k.matches("time[0-7]")||Arrays.asList("age","waterGoal","calGoal","proGoal","wake","bed","interval","sleepGoal","nut_sex","nut_activity","nut_budget","font_level").contains(k))return "int";
+        if(k.matches("on[0-9]")||k.equals("adaptive")||k.equals("simple_home")||k.equals("connected_home")||k.equals("simple_hinglish")||k.equals("dark")||k.equals("private_screen")||k.matches("dash_(coach|weight|recovery|reminders)"))return "boolean";
+        if(k.matches("time[0-9]")||Arrays.asList("age","waterGoal","calGoal","proGoal","wake","bed","interval","sleepGoal","nut_sex","nut_activity","nut_budget","font_level").contains(k))return "int";
         if(Arrays.asList("weight","target","height").contains(k))return "float";
-        if(k.matches("plan_[0-7]_\\d{4}-\\d{2}-\\d{2}"))return "string";
+        if(k.matches("plan_[0-9]_\\d{4}-\\d{2}-\\d{2}"))return "string";
         if(k.matches("measure_\\d{4}-\\d{2}-\\d{2}")&&AnalyticsRules.validDate(k.substring(8)))return "string";
         if(k.matches("(checkin|exp)_\\d{4}-\\d{2}-\\d{2}")&&AnalyticsRules.validDate(k.substring(k.indexOf('_')+1)))return "string";
         if(k.matches("expday_\\d{4}-\\d{2}-\\d{2}_\\d{4}-\\d{2}-\\d{2}")&&AnalyticsRules.validDate(k.substring(7,17))&&AnalyticsRules.validDate(k.substring(18))&&AnalyticsRules.within(java.time.LocalDate.parse(k.substring(7,17)),14,java.time.LocalDate.parse(k.substring(18))))return "string";
@@ -43,7 +45,7 @@ final class HealthBackup {
             switch(type){
                 case "boolean":if(!(v instanceof Boolean))throw new JSONException("Invalid boolean");break;
                 case "int":{if(!(v instanceof Number))throw new JSONException("Invalid integer");double x=((Number)v).doubleValue();int lo=0,hi=30000;
-                    if(k.matches("time[0-7]")||k.equals("wake")||k.equals("bed"))hi=1439;
+                    if(k.matches("mass_priority_[0-9]")){hi=2;}else if(k.matches("mass_days_[0-9]")){lo=1;hi=127;}else if(k.equals("mass_water_preset")){lo=1;hi=2000;}else if(k.startsWith("mass_quality_")){lo=1;hi=5;}else if(k.startsWith("mass_notice_")){hi=10000;}else if(k.matches("time[0-9]")||k.equals("wake")||k.equals("bed"))hi=1439;
                     else if(k.equals("interval")){lo=15;hi=720;}
                     else if(k.equals("waterGoal")){lo=1;hi=10000;}
                     else if(k.equals("age")){lo=18;hi=120;}
@@ -52,7 +54,8 @@ final class HealthBackup {
                     if(!Double.isFinite(x)||x!=Math.rint(x)||x<lo||x>hi)throw new JSONException("Invalid integer range");v=(int)x;break;}
                 case "float":{if(!(v instanceof Number))throw new JSONException("Invalid number");double x=((Number)v).doubleValue();if(!Double.isFinite(x)||x<(k.equals("height")?80:10)||x>(k.equals("height")?250:500))throw new JSONException("Invalid measurement");v=(float)x;break;}
                 case "string":{if(!(v instanceof String))throw new JSONException("Invalid text");String s=(String)v;
-                    if(k.startsWith("food_")||k.startsWith("workout_")||k.startsWith("journal_")){JSONArray a=new JSONArray(s);for(int i=0;i<a.length();i++){JSONObject item=a.getJSONObject(i);if(k.startsWith("food_")){double cal=item.getDouble("kcal"),pro=item.getDouble("protein");if(!Double.isFinite(cal)||!Double.isFinite(pro)||cal<0||pro<0||cal>100000||pro>7500)throw new JSONException("Invalid food values");for(String key:new String[]{"carbs","fat","fiber","extraCost"})if(item.has(key)&&!NutritionEngine.valid(item.getDouble(key),key.equals("extraCost")?100000:25000))throw new JSONException("Invalid optional nutrient or cost");}if(k.startsWith("workout_")){int m=item.getInt("minutes");if(m<0||m>1440)throw new JSONException("Invalid workout duration");}}}
+                    if(k.matches("mass_title_[89]")&&(s.trim().isEmpty()||s.length()>80||s.contains("\n")||s.contains("\r")))throw new JSONException("Invalid reminder title");if(k.equals("mass_templates")&&!MassTools.validTemplates(s))throw new JSONException("Invalid templates");if(k.equals("mass_goal_start")&&!AnalyticsRules.validDate(s))throw new JSONException("Invalid checkpoint date");if(k.startsWith("habit_")&&(!AnalyticsRules.validDate(k.substring(8))||!MassRules.validHabit(s)))throw new JSONException("Invalid habit mark");
+                    if(k.startsWith("food_")||k.startsWith("workout_")||k.startsWith("journal_")){JSONArray a=new JSONArray(s);for(int i=0;i<a.length();i++){JSONObject item=a.getJSONObject(i);if(k.startsWith("food_")){double cal=item.getDouble("kcal"),pro=item.getDouble("protein");if(!Double.isFinite(cal)||!Double.isFinite(pro)||cal<0||pro<0||cal>100000||pro>7500)throw new JSONException("Invalid food values");for(String key:new String[]{"carbs","fat","fiber","extraCost","calciumMg","ironMg","sodiumMg","potassiumMg"})if(item.has(key)&&!NutritionEngine.valid(item.getDouble(key),key.equals("extraCost")||key.endsWith("Mg")?100000:25000))throw new JSONException("Invalid optional nutrient or cost");}if(k.startsWith("journal_")&&item.has("durationMinutes")){double m=item.getDouble("durationMinutes");if(m<1||m>525600||m!=Math.rint(m))throw new JSONException("Invalid symptom duration");}if(k.startsWith("workout_")){if(item.has("group")&&!Arrays.asList(MassRules.GROUPS).contains(item.optString("group")))throw new JSONException("Invalid exercise group");int m=item.getInt("minutes");if(m<0||m>1440)throw new JSONException("Invalid workout duration");}}}
                     if(k.startsWith("sleep_")){JSONObject o=new JSONObject(s);int m=o.getInt("minutes"),a=o.getInt("start"),b=o.getInt("end");if(m<1||m>1439||a<0||a>1439||b<0||b>1439||m!=(b-a+1440)%1440)throw new JSONException("Invalid sleep values");}
                     if(k.equals("nut_inventory")){JSONArray a=new JSONArray(s);if(a.length()>NutritionEngine.FOODS.length)throw new JSONException("Invalid inventory");Set<String> allowed=new HashSet<>();for(NutritionEngine.Food f:NutritionEngine.FOODS)allowed.add(f.name);for(int i=0;i<a.length();i++)if(!allowed.contains(a.getString(i)))throw new JSONException("Unknown food");}
                     if(k.equals("nut_favorites")){JSONArray a=new JSONArray(s);if(a.length()>100)throw new JSONException("Too many favorites");for(int i=0;i<a.length();i++){JSONObject f=a.getJSONObject(i);String name=f.getString("name"),unit=f.getString("unit");if(name.isEmpty()||name.length()>100||unit.isEmpty()||unit.length()>100)throw new JSONException("Invalid favorite");for(int j=0;j<5;j++){String key=NutritionEngine.KEYS[j];if(j<2||f.has(key))if(!NutritionEngine.valid(f.getDouble(key),j==0?2000:j==1?150:500))throw new JSONException("Invalid favorite nutrients");}}}

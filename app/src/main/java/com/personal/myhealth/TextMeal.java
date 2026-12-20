@@ -43,7 +43,7 @@ final class TextMeal {
     static String unit(String s){if(s==null)return "";if(s.equals("g")||s.startsWith("gram")||s.equals("gm"))return "g";if(s.equals("ml"))return s;if(s.equals("tsp")||s.startsWith("teaspoon"))return "tsp";return "piece";}
     static List<Part> parse(String text){
         if(text==null||text.trim().isEmpty()||text.length()>400)throw new IllegalArgumentException("Enter a meal (max 400 characters)");
-        String[] pieces=text.toLowerCase(Locale.ROOT).trim().split("[+,\\n]",-1);if(pieces.length>12)throw new IllegalArgumentException("Max 12 ingredients");
+        String normalized=text.toLowerCase(Locale.ROOT).trim().replaceAll("\\b(plus|and|aur)\\b","+");String[] words={"one","two","three","four","five","six","seven","eight","nine","ten","ek","do","teen","char","paanch"};int[] nums={1,2,3,4,5,6,7,8,9,10,1,2,3,4,5};for(int i=0;i<words.length;i++)normalized=normalized.replaceAll("(^|[+,\\n]\\s*)"+words[i]+"\\s+","$1"+" "+nums[i]+" ");String[] pieces=normalized.split("[+,\\n]",-1);if(pieces.length>12)throw new IllegalArgumentException("Max 12 ingredients");
         List<Part> out=new ArrayList<>();for(String piece:pieces){Matcher m=ITEM.matcher(piece.trim().replaceAll("\\s+"," "));if(!m.matches())throw new IllegalArgumentException("Use quantity + food, e.g. 150 g dal. Check: "+piece.trim());
             double n=Double.parseDouble(m.group(1));String u=unit(m.group(2));Ref r=ref(m.group(3).trim());
             if(u.isEmpty()&&r.unit.equals("piece"))u="piece";

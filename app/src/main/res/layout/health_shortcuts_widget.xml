@@ -1,0 +1,11 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="8dp" android:background="#00452A">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="My Health · Quick log" android:textColor="#FFFFFF" android:textSize="14sp" android:paddingBottom="4dp"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <Button android:id="@+id/widget_water" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:text="Water" android:textSize="12sp" android:textAllCaps="false"/>
+        <Button android:id="@+id/widget_meal" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:text="Meal" android:textSize="12sp" android:textAllCaps="false"/>
+        <Button android:id="@+id/widget_workout" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:text="Workout" android:textSize="12sp" android:textAllCaps="false"/>
+    </LinearLayout>
+</LinearLayout>
