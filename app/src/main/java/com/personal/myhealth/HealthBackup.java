@@ -15,10 +15,10 @@ final class HealthBackup {
             if(k.startsWith("rest_"))return "boolean";
             return "string";
         }
-        if(k.matches("on[0-6]")||k.equals("adaptive")||k.equals("dark")||k.equals("private_screen")||k.matches("dash_(coach|weight|recovery|reminders)"))return "boolean";
-        if(k.matches("time[0-35]")||Arrays.asList("age","waterGoal","calGoal","proGoal","wake","bed","interval","sleepGoal","nut_sex","nut_activity","nut_budget","font_level").contains(k))return "int";
+        if(k.matches("on[0-7]")||k.equals("adaptive")||k.equals("simple_home")||k.equals("simple_hinglish")||k.equals("dark")||k.equals("private_screen")||k.matches("dash_(coach|weight|recovery|reminders)"))return "boolean";
+        if(k.matches("time[0-7]")||Arrays.asList("age","waterGoal","calGoal","proGoal","wake","bed","interval","sleepGoal","nut_sex","nut_activity","nut_budget","font_level").contains(k))return "int";
         if(Arrays.asList("weight","target","height").contains(k))return "float";
-        if(k.matches("plan_[0-6]_\\d{4}-\\d{2}-\\d{2}"))return "string";
+        if(k.matches("plan_[0-7]_\\d{4}-\\d{2}-\\d{2}"))return "string";
         if(k.matches("measure_\\d{4}-\\d{2}-\\d{2}")&&AnalyticsRules.validDate(k.substring(8)))return "string";
         if(k.matches("(checkin|exp)_\\d{4}-\\d{2}-\\d{2}")&&AnalyticsRules.validDate(k.substring(k.indexOf('_')+1)))return "string";
         if(k.matches("expday_\\d{4}-\\d{2}-\\d{2}_\\d{4}-\\d{2}-\\d{2}")&&AnalyticsRules.validDate(k.substring(7,17))&&AnalyticsRules.validDate(k.substring(18))&&AnalyticsRules.within(java.time.LocalDate.parse(k.substring(7,17)),14,java.time.LocalDate.parse(k.substring(18))))return "string";
@@ -43,7 +43,7 @@ final class HealthBackup {
             switch(type){
                 case "boolean":if(!(v instanceof Boolean))throw new JSONException("Invalid boolean");break;
                 case "int":{if(!(v instanceof Number))throw new JSONException("Invalid integer");double x=((Number)v).doubleValue();int lo=0,hi=30000;
-                    if(k.matches("time[0-35]")||k.equals("wake")||k.equals("bed"))hi=1439;
+                    if(k.matches("time[0-7]")||k.equals("wake")||k.equals("bed"))hi=1439;
                     else if(k.equals("interval")){lo=15;hi=720;}
                     else if(k.equals("waterGoal")){lo=1;hi=10000;}
                     else if(k.equals("age")){lo=18;hi=120;}

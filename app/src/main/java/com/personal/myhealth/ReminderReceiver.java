@@ -9,7 +9,7 @@ import java.text.SimpleDateFormat;
 
 public class ReminderReceiver extends BroadcastReceiver {
     static final String CHANNEL="routine", ALARM="com.personal.myhealth.ALARM", SNOOZE="com.personal.myhealth.SNOOZE", ACTION="com.personal.myhealth.REMINDER_ACTION";
-    static final String[] TITLES={"Breakfast","Lunch","Evening snack","Dinner","Water","Workout","Bedtime"};
+    static final String[] TITLES={"Breakfast","Lunch","Evening snack","Dinner","Water","Workout","Bedtime","Medicine / supplement"};
     static final String[] MEALS={"Breakfast","Lunch","Snack","Dinner"};
     static final int[] DEFAULTS={480,780,960,1260};
     static final int COUNT=TITLES.length;
@@ -17,7 +17,7 @@ public class ReminderReceiver extends BroadcastReceiver {
     static String day(long t){return new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date(t));}
     static String today(){return day(System.currentTimeMillis());}
     static int minute(Calendar c){return c.get(Calendar.HOUR_OF_DAY)*60+c.get(Calendar.MINUTE);}
-    static int due(SharedPreferences p,int id){return id<4?p.getInt("time"+id,DEFAULTS[id]):id==5?p.getInt("time5",1140):p.getInt("bed",0);}
+    static int due(SharedPreferences p,int id){return id<4?p.getInt("time"+id,DEFAULTS[id]):id==5?p.getInt("time5",1140):id==7?p.getInt("time7",540):p.getInt("bed",0);}
     static String statusKey(int id,String d){return "plan_"+id+"_"+d;}
     static String status(SharedPreferences p,int id,String d){return p.getString(statusKey(id,d),"");}
     static boolean enabled(SharedPreferences p,int id){return p.getBoolean("on"+id,false);}
@@ -55,8 +55,9 @@ public class ReminderReceiver extends BroadcastReceiver {
         if(id!=99){if(!enabled(p,id))return;if(SNOOZE.equals(kind)){long s=p.getLong("snooze_"+id,0);if(s==0||s>System.currentTimeMillis()+1000)return;clearSnooze(c,id);if(System.currentTimeMillis()-s>30*60000L||!day(s).equals(today()))return;}else{clearSnooze(c,id);schedule(c,id);}if(suppressed(p,id,today()))return;if(id==4&&!awake(minute(Calendar.getInstance()),p.getInt("wake",480),p.getInt("bed",0)))return;}
         channel(c);if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
         PendingIntent open=PendingIntent.getActivity(c,0,new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification.Builder b=new Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(id==99?"My Health test":TITLES[id]).setContentText(id==99?"Reminder system test":id==4?"Drink according to thirst and your usual plan.":id==5?"Review your activity plan.":id==6?"Time to wind down.":"Time to check your meal plan.").setContentIntent(open).setAutoCancel(true);
-        if(id!=99){long token=System.currentTimeMillis();p.edit().putLong("notice_"+id,token).apply();b.addAction(new Notification.Action.Builder(null,"Snooze 10m",action(c,id,"snooze",token)).build()).addAction(new Notification.Action.Builder(null,"Done",action(c,id,"done",token)).build()).addAction(new Notification.Action.Builder(null,"Skip",action(c,id,"skip",token)).build());}
+        Notification.Builder b=new Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(id==99?"My Health test":TITLES[id]).setContentText(id==99?"Reminder system test":id==4?"Drink according to thirst and your usual plan.":id==5?"Review your activity plan.":id==6?"Time to wind down.":id==7?"Check your prescribed or planned routine. No dose advice.":"Time to check your meal plan.").setContentIntent(open).setAutoCancel(true);
+        if(id==7)b.setVisibility(Notification.VISIBILITY_PRIVATE);
+        if(id!=99){long token=System.currentTimeMillis();p.edit().putLong("notice_"+id,token).apply();b.addAction(new Notification.Action.Builder(null,"Snooze 10m",action(c,id,"snooze",token)).build()).addAction(new Notification.Action.Builder(null,id==7?"Dismiss":"Done",action(c,id,"done",token)).build()).addAction(new Notification.Action.Builder(null,id==7?"Mute today":"Skip",action(c,id,"skip",token)).build());}
         c.getSystemService(NotificationManager.class).notify(id,b.build());
     }
     static int minuteCalendar(long t){Calendar c=Calendar.getInstance();c.setTimeInMillis(t);return minute(c);}
