@@ -15,7 +15,7 @@ final class HealthBackup {
             if(k.startsWith("rest_"))return "boolean";
             return "string";
         }
-        if(k.matches("on[0-7]")||k.equals("adaptive")||k.equals("simple_home")||k.equals("simple_hinglish")||k.equals("dark")||k.equals("private_screen")||k.matches("dash_(coach|weight|recovery|reminders)"))return "boolean";
+        if(k.matches("on[0-7]")||k.equals("adaptive")||k.equals("simple_home")||k.equals("connected_home")||k.equals("simple_hinglish")||k.equals("dark")||k.equals("private_screen")||k.matches("dash_(coach|weight|recovery|reminders)"))return "boolean";
         if(k.matches("time[0-7]")||Arrays.asList("age","waterGoal","calGoal","proGoal","wake","bed","interval","sleepGoal","nut_sex","nut_activity","nut_budget","font_level").contains(k))return "int";
         if(Arrays.asList("weight","target","height").contains(k))return "float";
         if(k.matches("plan_[0-7]_\\d{4}-\\d{2}-\\d{2}"))return "string";
