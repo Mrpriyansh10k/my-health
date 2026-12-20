@@ -12,27 +12,42 @@ final class SimpleHealth {
     final MainActivity a;
     SimpleHealth(MainActivity a){this.a=a;}
     String t(String en,String hi){return a.ui(en,hi);}
+    int soft(){return a.dark?0xff19221b:0xffecf6ec;}
+    void space(LinearLayout l,int height){l.addView(new View(a),new LinearLayout.LayoutParams(1,a.dp(height)));}
     void home(){
         String d=a.today();
-        a.label(a.body,new java.text.SimpleDateFormat("EEE, d MMMM",Locale.getDefault()).format(new Date()));
         if(!a.p.contains("mode")){
-            LinearLayout l=a.panel();a.headline(l,t("Set up your goals","Apne goals set karo"));
-            a.button(l,t("Start setup · 3 steps","Setup shuru · 3 steps"),()->new Wizard().first());
+            LinearLayout setup=a.panel();a.headline(setup,t("Set up your goals","Apne goals set karo"));
+            a.button(setup,t("Start setup · 3 steps","Setup shuru · 3 steps"),()->new Wizard().first());
         }
-        LinearLayout l=a.panel();a.headline(l,t("Today's progress","Aaj ki progress"));
-        LinearLayout r=a.rowOf(l);r.setGravity(Gravity.CENTER);
-        int cal=a.number("calGoal",0),water=a.number("waterGoal",2000),sleep=a.number("sleepGoal",480);
-        int drank=a.number("water_"+d,0);int slept=a.sleepRecord(d).optInt("minutes",0);
+        float w=a.decimal("weight",0),target=a.decimal("target",0);
+        int enabled=0,done=0;
+        for(int i=0;i<ReminderReceiver.COUNT;i++)if(ReminderReceiver.enabled(a.p,i)){enabled++;if(ReminderReceiver.logged(a.p,i,d)||"done".equals(ReminderReceiver.status(a.p,i,d)))done++;}
+        LinearLayout goal=a.rowOf(a.body);goal.setGravity(Gravity.CENTER_VERTICAL);
+        TextView pill=a.text(a.str("mode",t("Goal not set","Goal set nahi"))+(w>0&&target>0?" · "+a.fmt(w)+" → "+a.fmt(target)+" kg":""),12,a.ink,true);
+        pill.setBackground(a.shape(a.dark?0xff31503d:0xffc5e8cf,24));pill.setPadding(a.dp(12),a.dp(8),a.dp(12),a.dp(8));goal.addView(pill,new LinearLayout.LayoutParams(0,-2,1));
+        TextView tasks=a.text(done+"/"+enabled+" "+t("routine","kaam"),12,a.accent,true);tasks.setPadding(a.dp(8),0,0,0);goal.addView(tasks);space(a.body,12);
+        LinearLayout l=a.panel();LinearLayout r=a.rowOf(l);r.setGravity(Gravity.TOP);
+        int cal=a.number("calGoal",0),water=a.number("waterGoal",2000),sleep=a.number("sleepGoal",480),pro=a.number("proGoal",0);
+        int drank=a.number("water_"+d,0),slept=a.sleepRecord(d).optInt("minutes",0);
         boolean hasFood=a.meals(d).length()>0,hasWater=a.p.contains("water_"+d),hasSleep=a.sleepRecord(d).has("minutes");
-        ring(r,t("Calories","Calories"),hasFood?Math.round(a.total(d,"kcal"))+" kcal":"—",a.total(d,"kcal"),cal,hasFood,()->a.show("Food"));
-        ring(r,t("Water","Paani"),hasWater?a.fmt(drank/1000.0)+" L":"—",drank,water,hasWater,()->a.show("Water"));
-        ring(r,t("Sleep","Neend"),hasSleep?a.fmt(slept/60.0)+" h":"—",slept,sleep,hasSleep,()->{a.sleepDay=0;a.show("Sleep");});
-        a.label(l,t("Recorded progress, not a health score. Sleep is manually logged time in bed.","Sirf saved records ki progress. Neend = manually logged time in bed."));
-        l=a.panel();a.headline(l,t("Your next step","Aaj ka agla kaam"));a.line(l,next());
+        ring(r,t("Calories","Calories"),hasFood?Math.round(a.total(d,"kcal"))+" kcal":"—",cal>0?"/ "+cal+" kcal":t("No goal","Goal nahi"),a.total(d,"kcal"),cal,hasFood,a.accent,()->a.show("Food"));
+        ring(r,t("Water","Paani"),hasWater?a.fmt(drank/1000.0)+" L":"—",water>0?"/ "+a.fmt(water/1000.0)+" L":t("No goal","Goal nahi"),drank,water,hasWater,a.dark?0xff83cfff:0xff00658d,()->a.show("Water"));
+        ring(r,t("Sleep","Neend"),hasSleep?a.fmt(slept/60.0)+" h":"—",sleep>0?"/ "+a.fmt(sleep/60.0)+" h":t("No goal","Goal nahi"),slept,sleep,hasSleep,a.dark?0xffd3bdf5:0xff443362,()->{a.sleepDay=0;a.show("Sleep");});
+        space(l,10);View rule=new View(a);rule.setBackgroundColor(a.dark?0xff404942:0xffdbe5dc);l.addView(rule,new LinearLayout.LayoutParams(-1,a.dp(1)));space(l,6);
+        double protein=a.total(d,"protein");
+        a.metric(l,t("Protein intake","Protein"),hasFood?a.fmt(protein)+" g"+(pro>0?" / "+pro+" g":""):t("Not logged","Record nahi"),protein,pro,a.accent);
+        a.label(l,t("Logged values · Sleep is manual time in bed.","Saved records · Neend = manually logged time in bed."));
+        l=a.panel();l.setBackground(a.surface(soft(),16));l.addView(a.text(t("Your next action","Aaj ka agla kaam"),12,a.accent,true));space(l,6);l.addView(a.text(next(),16,a.ink,true));
         a.button(l,t("Open today's plan","Aaj ka plan dekho"),()->a.show("Daily plan"));
-        a.button(a.body,t("+ Quick add","+ Jaldi record jodo"),this::quickAdd);
+        a.button(a.body,t("+ Quick add","+ Jaldi record jodo"),this::quickAdd);space(a.body,12);
+        long soon=Long.MAX_VALUE;int idx=-1;long now=System.currentTimeMillis();
+        for(int i=0;i<ReminderReceiver.COUNT;i++)if(ReminderReceiver.enabled(a.p,i)){long n=ReminderReceiver.next(a,i);long snooze=a.p.getLong("snooze_"+i,0);if(snooze>now&&PlanRules.validSnooze(now,snooze)&&!ReminderReceiver.suppressed(a.p,i,d))n=Math.min(n,snooze);if(n<soon){soon=n;idx=i;}}
+        l=a.panel();a.label(l,t("Upcoming scheduled reminder","Agla scheduled reminder"));l.addView(a.text(idx<0?t("No active reminders","Reminder on nahi"):ReminderReceiver.TITLES[idx]+" · "+new java.text.SimpleDateFormat("EEE, HH:mm",Locale.getDefault()).format(new Date(soon)),16,a.ink,true));a.button(l,t("Routine","Routine"),()->a.show("Daily plan"));
+        LinearLayout tiles=a.rowOf(a.body);tile(tiles,t("Weight","Wazan"),w>0?a.fmt(w)+" kg":t("Not set","Set nahi"),target>0?t("Target ","Goal ")+a.fmt(target)+" kg":t("Add weight","Wazan jodo"),()->a.show("Weight"));tile(tiles,t("Routine","Routine"),done+" / "+enabled,t("Logged or marked done","Log ya done"),()->a.show("Daily plan"));space(a.body,12);
         new ConnectedHealth(a).home();
     }
+    void tile(LinearLayout row,String title,String amount,String sub,Runnable action){LinearLayout l=a.column();l.setPadding(a.dp(12),a.dp(12),a.dp(12),a.dp(12));l.setBackground(a.surface(a.card,16));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(a.dp(3),0,a.dp(3),0);row.addView(l,lp);l.addView(a.text(title,12,a.muted,false));space(l,6);l.addView(a.text(amount,20,a.ink,true));space(l,4);l.addView(a.text(sub,12,a.muted,false));l.setMinimumHeight(a.dp(96));l.setFocusable(true);l.setOnClickListener(v->action.run());}
     String next(){String n=a.nextAction();if(!a.p.getBoolean("simple_hinglish",false))return n;
         if(n.startsWith("Set your"))return "Pehle apne goals set karo.";
         if(n.startsWith("Quiet"))return "Ab aaram ka samay hai. Missed goals ko aaj raat zabardasti poora mat karo.";
@@ -42,14 +57,16 @@ final class SimpleHealth {
         if(n.startsWith("Record your"))return "Kal raat ki neend yaad ho to record karo.";
         return "Apna normal routine follow karo aur records check karo.";
     }
-    void ring(LinearLayout row,String label,String amount,double value,double goal,boolean logged,Runnable open){
+    void ring(LinearLayout row,String label,String amount,String target,double value,double goal,boolean logged,int color,Runnable open){
         LinearLayout col=a.column();col.setGravity(Gravity.CENTER);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(a.dp(2),0,a.dp(2),0);row.addView(col,lp);
         final double f=a.fraction(value,goal);
-        View ring=new View(a){final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);@Override protected void onDraw(Canvas c){float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(x,y)-a.dp(6);if(r<=0)return;p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(a.dp(6));p.setStrokeCap(Paint.Cap.ROUND);p.setColor(a.dark?0xff405248:0xffe2eae3);c.drawCircle(x,y,r,p);p.setColor(f>=1?(a.dark?0xffa3d8b3:0xff276348):(a.dark?0xffefcb86:0xff98702a));if(logged&&goal>0)c.drawArc(new RectF(x-r,y-r,x+r,y+r),-90,(float)(360*f),false,p);p.setStyle(Paint.Style.FILL);p.setColor(a.ink);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(a.dp(15));c.drawText(logged&&goal>0?Math.round(value/goal*100)+"%":"—",x,y-(p.ascent()+p.descent())/2,p);}};
-        ring.setContentDescription(label+", "+amount+(logged&&goal>0?", "+Math.round(value/goal*100)+"% of target":""));
-        col.addView(ring,new LinearLayout.LayoutParams(-1,a.dp(82)));TextView title=a.text(label,13,a.ink,true);title.setGravity(Gravity.CENTER);col.addView(title);TextView v=a.text(amount,13,a.muted,false);v.setGravity(Gravity.CENTER);col.addView(v);TextView status=a.text(!logged?t("Not logged","Record nahi"):goal<=0?t("No goal","Goal nahi"):t("of target","goal ka"),11,a.muted,false);status.setGravity(Gravity.CENTER);col.addView(status);col.setMinimumHeight(a.dp(48));col.setFocusable(true);col.setOnClickListener(x->open.run());
+        View ring=new View(a){final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);@Override protected void onDraw(Canvas c){float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(x,y)-a.dp(6);if(r<=0)return;p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(a.dp(6));p.setStrokeCap(Paint.Cap.ROUND);p.setColor(a.dark?0xff404942:0xffdbe5dc);c.drawCircle(x,y,r,p);p.setColor(color);if(logged&&goal>0)c.drawArc(new RectF(x-r,y-r,x+r,y+r),-90,(float)(360*f),false,p);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(a.dp(15));c.drawText(logged&&goal>0?Math.round(value/goal*100)+"%":"—",x,y-(p.ascent()+p.descent())/2,p);}};
+        col.setContentDescription(label+", "+amount+" "+target+(logged&&goal>0?", "+Math.round(value/goal*100)+"% of target":""));
+        ring.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);col.addView(ring,new LinearLayout.LayoutParams(-1,a.dp(68)));
+        for(TextView v:new TextView[]{a.text(label,12,a.muted,false),a.text(amount,14,a.ink,true),a.text(target,12,a.muted,false)}){v.setGravity(Gravity.CENTER);col.addView(v);}
+        col.setMinimumHeight(a.dp(48));col.setFocusable(true);col.setOnClickListener(x->open.run());
     }
-    void quickAdd(){String[] labels={t("Water · +250 ml","Paani · +250 ml"),t("Meal","Khana"),t("Weight","Wazan"),"Workout",t("Repeat yesterday's meal","Kal ka meal repeat"),t("All logs","Saare records"),t("Type a meal","Meal likho"),t("Sleep","Neend"),t("Symptoms","Takleef ka record")};new AlertDialog.Builder(a).setTitle(t("Quick add","Jaldi record jodo")).setItems(labels,(d,i)->{switch(i){case 0:a.addWater(250);break;case 1:a.show("Food");break;case 2:a.show("Weight");break;case 3:a.activityDay=0;a.show("Workout");break;case 4:a.repeatMeal(true);break;case 6:a.show("Text food");break;case 7:a.sleepDay=0;a.show("Sleep");break;case 8:a.show("Journal");break;default:a.show("Track");}}).setNegativeButton(t("Cancel","Band karo"),null).show();}
+    void quickAdd(){new StitchScreens(a).quickAdd();}
     void progress(){LinearLayout l=a.panel();a.headline(l,t("Last 7 completed days","Pichhle 7 poore din"));int food=0,water=0,sleep=0;double kcal=0,ml=0,mins=0;for(int i=1;i<=7;i++){String d=a.day(-i);if(a.meals(d).length()>0){food++;kcal+=a.total(d,"kcal");}if(a.p.contains("water_"+d)){water++;ml+=a.number("water_"+d,0);}if(a.sleepRecord(d).has("minutes")){sleep++;mins+=a.sleepRecord(d).optInt("minutes");}}
         a.line(l,t("Food: ","Khana: ")+(food==0?t("No logs","Record nahi"):Math.round(kcal/food)+" kcal/day · "+food+"/7 days"));a.line(l,t("Water: ","Paani: ")+(water==0?t("No logs","Record nahi"):a.fmt(ml/water/1000)+" L/day · "+water+"/7 days"));a.line(l,t("Time in bed: ","Neend ka samay: ")+(sleep==0?t("No logs","Record nahi"):a.fmt(mins/sleep/60)+" h/day · "+sleep+"/7 days"));a.label(l,t("Averages use recorded days only. Incomplete food logs may undercount intake.","Average sirf recorded din ka hai. Adhure food logs intake kam dikha sakte hain."));
         a.line(l,Math.min(food,Math.min(water,sleep))<3?t("Next week: aim for consistent logging, not catch-up targets.","Agla hafta: regular log karo, missed goal zabardasti cover nahi."):t("Review your weekly records before changing goals.","Goal badalne se pehle weekly records dekho."));
