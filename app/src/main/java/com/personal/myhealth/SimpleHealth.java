@@ -43,7 +43,7 @@ final class SimpleHealth {
         a.button(a.body,t("+ Quick add","+ Jaldi record jodo"),this::quickAdd);space(a.body,12);
         long soon=Long.MAX_VALUE;int idx=-1;long now=System.currentTimeMillis();
         for(int i=0;i<ReminderReceiver.COUNT;i++)if(ReminderReceiver.enabled(a.p,i)){long n=ReminderReceiver.next(a,i);long snooze=a.p.getLong("snooze_"+i,0);if(snooze>now&&PlanRules.validSnooze(now,snooze)&&ReminderReceiver.scheduledToday(a.p,i)&&!ReminderReceiver.suppressed(a.p,i,d))n=Math.min(n,snooze);if(n<soon){soon=n;idx=i;}}
-        l=a.panel();a.label(l,t("Upcoming scheduled reminder","Agla scheduled reminder"));l.addView(a.text(idx<0?t("No active reminders","Reminder on nahi"):ReminderReceiver.title(a.p,idx)+" · "+new java.text.SimpleDateFormat("EEE, HH:mm",Locale.getDefault()).format(new Date(soon)),16,a.ink,true));a.button(l,t("Routine","Routine"),()->a.show("Daily plan"));
+        l=a.panel();a.label(l,t("Upcoming scheduled reminder","Agla scheduled reminder"));l.addView(a.text(idx<0?t("No active reminders","Reminder on nahi"):ReminderReceiver.title(a.p,idx)+" · "+a.reminderStamp(soon),16,a.ink,true));a.button(l,t("Routine","Routine"),()->a.show("Daily plan"));
         LinearLayout tiles=a.rowOf(a.body);tile(tiles,t("Weight","Wazan"),w>0?a.fmt(w)+" kg":t("Not set","Set nahi"),target>0?t("Target ","Goal ")+a.fmt(target)+" kg":t("Add weight","Wazan jodo"),()->a.show("Weight"));tile(tiles,t("Routine","Routine"),done+" / "+enabled,t("Logged or marked done","Log ya done"),()->a.show("Daily plan"));space(a.body,12);
         new ConnectedHealth(a).home();
     }
